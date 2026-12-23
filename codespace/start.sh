@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 -m pip install -e './backend[test]'
-PAIRING_CODE="$(python3 - <<'PY'
-import secrets, string
-print(''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(8)))
-PY
-)"
-echo "FerrisPilot pairing code: ${PAIRING_CODE}"
-exec python3 -m ferrispilot
+python3 -m pip install -e './backend[test]' >/tmp/ferrispilot-install.log 2>&1
+if curl -fsS http://127.0.0.1:8080/health >/dev/null 2>&1; then
+  echo 'FerrisPilot portal already running at http://127.0.0.1:8080'
+  exit 0
+fi
+nohup python3 -m ferrispilot >/tmp/ferrispilot.log 2>&1 &
+echo $! >/tmp/ferrispilot.pid
+echo 'FerrisPilot pairing portal: http://127.0.0.1:8080'
