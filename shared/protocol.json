@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FerrisPilot protocol",
+  "type": "object",
+  "required": ["jsonrpc", "method", "params"],
+  "properties": {
+    "jsonrpc": { "const": "2.0" },
+    "id": { "type": ["string", "integer", "null"] },
+    "method": { "type": "string", "enum": ["pair.request", "pair.confirm", "target.acquire", "target.release", "interrupt", "screen.diff", "annotation.upsert", "tool.install.request", "tool.install.confirm", "provider.route", "health.get", "models.list"] },
+    "params": { "type": "object", "additionalProperties": true }
+  },
+  "definitions": {
+    "pairing": { "type": "object", "required": ["code"], "properties": { "code": { "type": "string", "pattern": "^[A-Z0-9]{8}$" } } },
+    "target": { "type": "object", "required": ["session_id", "target_id"], "properties": { "session_id": { "type": "string" }, "target_id": { "type": "string" } } },
+    "screen_diff": { "type": "object", "required": ["target_id", "sequence", "rects"], "properties": { "target_id": { "type": "string" }, "sequence": { "type": "integer", "minimum": 0 }, "rects": { "type": "array", "items": { "type": "object" } } } }
+  }
+}
