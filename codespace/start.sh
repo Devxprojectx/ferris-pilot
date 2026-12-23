@@ -7,5 +7,8 @@ if curl -fsS http://127.0.0.1:8080/health >/dev/null 2>&1; then
   exit 0
 fi
 nohup python3 -m ferrispilot >/tmp/ferrispilot.log 2>&1 &
+if command -v gh >/dev/null 2>&1 && [[ -n "${CODESPACE_NAME:-}" ]]; then
+  gh codespace ports visibility 8080:public -c "$CODESPACE_NAME" >/tmp/ferrispilot-port-visibility.log 2>&1 || true
+fi
 echo $! >/tmp/ferrispilot.pid
 echo 'FerrisPilot pairing portal: http://127.0.0.1:8080'

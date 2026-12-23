@@ -5,7 +5,7 @@ import string
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-PAIRING_TTL = timedelta(minutes=5)
+PAIRING_TTL = timedelta(minutes=30)
 
 @dataclass
 class Session:
@@ -96,9 +96,6 @@ class SessionStore:
 
     def api_status(self) -> dict:
         code, expires_in = self.current_pairing()
-        if code is None and not self.active_session_id:
-            code = self.create_api_pairing_code()
-            _, expires_in = self.current_pairing()
         active = self.sessions.get(self.active_session_id or "") if self.active_session_id else None
         return {"connected": bool(active and active.paired), "session": {"session_id": active.session_id, "last_seen": active.last_seen.isoformat()} if active and active.paired else None, "active_code": code, "expires_in": expires_in, "chat_history": {"messages": len(active.memory) if active else 0}}
 

@@ -15,7 +15,7 @@ impl GithubConnection {
         let mut parts = input.split_whitespace();
         let raw_url = parts.next().ok_or("Codespace URL is required")?;
         let code = pairing_code
-            .map(str::to_owned)
+            .map(|value| value.trim().to_owned())
             .or_else(|| parts.next().map(str::to_owned))
             .ok_or("8-character pairing code is required")?
             .to_uppercase();

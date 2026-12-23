@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
+from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from .protocol import RpcRequest, RpcResponse, validate_protocol_schema
@@ -13,6 +14,12 @@ from .tools import ToolInstallManager
 
 validate_protocol_schema()
 app = FastAPI(title="FerrisPilot", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 store = SessionStore()
 router = ProviderRouter()
 tools = ToolInstallManager()
@@ -29,8 +36,8 @@ class ApiChatRequest(BaseModel):
     api_keys: dict[str, str] | None = None
     tools: list[str] | None = None
 
-PORTAL_HTML = r'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FerrisPilot Pairing Portal</title><style>:root{color-scheme:dark;--bg:#080b12;--panel:#111827;--line:#263247;--text:#eef2ff;--muted:#94a3b8;--amber:#fbbf24;--green:#34d399}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 20% 10%,#172554 0,transparent 40%),var(--bg);font-family:system-ui;color:var(--text)}main{width:min(680px,calc(100% - 32px));background:rgba(17,24,39,.9);border:1px solid var(--line);border-radius:24px;padding:38px;box-shadow:0 24px 80px #0008}.brand{letter-spacing:.16em;text-transform:uppercase;color:#93c5fd;font-size:12px;font-weight:700}.title{font-size:32px}.sub,.info{color:var(--muted)}.code{font:700 clamp(36px,10vw,68px)/1.1 monospace;letter-spacing:.16em;text-align:center;padding:24px 8px;background:#0b1220;border:1px solid #334155;border-radius:16px}.meta{text-align:center;color:var(--muted);font:14px monospace;margin:12px 0 24px}.row{display:flex;gap:12px;flex-wrap:wrap}button{border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer;background:#93c5fd}button.secondary{background:#263247;color:var(--text)}.status{display:flex;gap:10px;margin:28px 0 16px;padding:14px;border:1px solid var(--line);border-radius:12px;color:var(--amber)}.status.connected{color:var(--green)}</style></head><body><main><div class="brand">FerrisPilot · GitHub Mode</div><h1 class="title">Pair your desktop agent</h1><p class="sub">Paste this one-time code into the FerrisPilot client with this forwarded URL.</p><div id="code" class="code">------</div><div id="countdown" class="meta">Generating secure code…</div><div class="row"><button id="copy">Copy Code</button><button id="regen" class="secondary">Regenerate Pairing Code</button></div><div id="status" class="status">● <span>Waiting for FerrisPilot Windows Client…</span></div><div id="info" class="info"></div></main><script>let state={};const $=id=>document.getElementById(id);function render(){
-$('code').textContent=state.active_code||'------';$('countdown').textContent=state.active_code?`Expires in ${state.expires_in||0} seconds`:'Code consumed — regenerate to pair again';const c=!!state.connected;$('status').className='status'+(c?' connected':'');$('status').lastElementChild.textContent=c?'Connected to FerrisPilot Desktop':'Waiting for FerrisPilot Windows Client…';$('info').textContent=c?`Session: ${state.session.session_id} · Messages: ${state.chat_history.messages}`:''}async function refresh(){state=await(await fetch('/api/status')).json();render()}$('copy').onclick=async()=>{if(state.active_code){await navigator.clipboard.writeText(`${location.origin}|${state.active_code}`)}};$('regen').onclick=async()=>{state=await(await fetch('/api/regenerate',{method:'POST'})).json();render()};refresh();setInterval(refresh,1500)</script></body></html>'''
+
+PORTAL_HTML = r'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FerrisPilot Pairing Portal</title><style>:root{color-scheme:dark;--bg:#080b12;--panel:#111827;--line:#263247;--text:#eef2ff;--muted:#94a3b8;--amber:#fbbf24;--green:#34d399}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 20% 10%,#172554 0,transparent 40%),var(--bg);font-family:system-ui;color:var(--text)}main{width:min(680px,calc(100% - 32px));background:rgba(17,24,39,.9);border:1px solid var(--line);border-radius:24px;padding:38px;box-shadow:0 24px 80px #0008}.brand{letter-spacing:.16em;text-transform:uppercase;color:#93c5fd;font-size:12px;font-weight:700}.title{font-size:32px}.sub,.info{color:var(--muted)}.code{font:700 clamp(36px,10vw,68px)/1.1 monospace;letter-spacing:.16em;text-align:center;padding:24px 8px;background:#0b1220;border:1px solid #334155;border-radius:16px}.meta{text-align:center;color:var(--muted);font:14px monospace;margin:12px 0 24px}.row{display:flex;gap:12px;flex-wrap:wrap}button{border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer;background:#93c5fd}button.secondary{background:#263247;color:var(--text)}.status{display:flex;gap:10px;margin:28px 0 16px;padding:14px;border:1px solid var(--line);border-radius:12px;color:var(--amber)}.status.connected{color:var(--green)}</style></head><body><main><div class="brand">FerrisPilot · GitHub Mode</div><h1 class="title">Pair your desktop agent</h1><p class="sub">Paste this one-time code into the FerrisPilot client with this forwarded URL.</p><div id="code" class="code">------</div><div id="countdown" class="meta">Generating secure code…</div><div class="row"><button id="copy">Copy Code</button><button id="regen" class="secondary">Regenerate Pairing Code</button></div><div id="status" class="status">● <span>Waiting for FerrisPilot Windows Client…</span></div><div id="info" class="info"></div></main><script>let state={};const $=id=>document.getElementById(id);function render(){ $('code').textContent=state.active_code||'------';$('countdown').textContent=state.active_code?`Expires in ${state.expires_in||0} seconds`:'Code expired or consumed — regenerate to pair again';const c=!!state.connected;$('status').className='status'+(c?' connected':'');$('status').lastElementChild.textContent=c?'Connected to FerrisPilot Desktop':'Waiting for FerrisPilot Windows Client…';$('info').textContent=c?`Session: ${state.session.session_id} · Messages: ${state.chat_history.messages}`:''}async function refresh(){state=await(await fetch('/api/status')).json();render()}$('copy').onclick=async()=>{if(state.active_code){await navigator.clipboard.writeText(`${location.origin}|${state.active_code}`)}};$('regen').onclick=async()=>{state=await(await fetch('/api/regenerate',{method:'POST'})).json();render()};refresh();setInterval(refresh,1500)</script></body></html>'''
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -39,13 +46,16 @@ def portal() -> str:
         store.create_api_pairing_code()
     return PORTAL_HTML
 
+
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok", "service": "ferris-pilot", "providers": len(router.providers), "sessions": len(store.sessions)}
 
+
 @app.get("/models")
 def models() -> dict:
     return {"models": router.models()}
+
 
 @app.get("/api/status")
 def api_status() -> dict:
@@ -53,10 +63,15 @@ def api_status() -> dict:
 
 
 @app.post("/api/pair")
-def api_pair(request: ApiPairRequest) -> dict:
-    token = store.pair_api(request.code.strip().upper())
+def api_pair(http_request: Request, request: ApiPairRequest | None = Body(default=None)) -> dict:
+    raw_code = request.code if request is not None else http_request.query_params.get("code", "")
+    code = raw_code.strip().upper()
+    token = store.pair_api(code) if code else None
     if token is None:
-        raise HTTPException(status_code=401, detail="Invalid or expired pairing code")
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "detail": "Invalid or expired pairing code; expected a 6-character letters-and-digits code"},
+        )
     return {"ok": True, "session_token": token}
 
 
@@ -82,11 +97,13 @@ def api_chat(request: ApiChatRequest) -> dict:
 def pairing_status() -> dict:
     return store.status()
 
+
 @app.post("/pairing/regenerate")
 def pairing_regenerate() -> dict:
     store.revoke_active()
     store.create_pairing_code()
     return store.status()
+
 
 @app.post("/pairing/revoke")
 def pairing_revoke() -> dict:
@@ -94,11 +111,12 @@ def pairing_revoke() -> dict:
     store.create_pairing_code()
     return store.status()
 
+
 async def dispatch(request: RpcRequest, session_id: str) -> RpcResponse:
     p = request.params
     try:
         if request.method == "pair.request":
-            return RpcResponse(id=request.id, result={"code": store.create_pairing_code(session_id), "expires_in": 300})
+            return RpcResponse(id=request.id, result={"code": store.create_pairing_code(session_id), "expires_in": 1800})
         if request.method == "pair.confirm":
             return RpcResponse(id=request.id, result={"paired": store.confirm_pairing(session_id, str(p["code"]))})
         if request.method == "target.acquire":
@@ -126,6 +144,7 @@ async def dispatch(request: RpcRequest, session_id: str) -> RpcResponse:
     except (KeyError, PermissionError, RuntimeError, ValueError) as exc:
         return RpcResponse(id=request.id, error={"code": -32000, "message": str(exc)})
 
+
 @app.websocket("/ws/{session_id}")
 async def websocket_endpoint(websocket: WebSocket, session_id: str) -> None:
     await websocket.accept()
@@ -141,6 +160,7 @@ async def websocket_endpoint(websocket: WebSocket, session_id: str) -> None:
             await websocket.send_json(response.model_dump(exclude_none=True))
     except WebSocketDisconnect:
         return
+
 
 @app.websocket("/ws/status")
 async def status_websocket(websocket: WebSocket) -> None:
