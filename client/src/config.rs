@@ -19,8 +19,8 @@ impl GithubConnection {
             .or_else(|| parts.next().map(str::to_owned))
             .ok_or("8-character pairing code is required")?
             .to_uppercase();
-        if code.len() != 8 || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
-            return Err("pairing code must be 8 letters or digits".into());
+        if !matches!(code.len(), 6 | 8) || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Err("pairing code must be 6 or 8 letters or digits".into());
         }
         let url = raw_url.trim_end_matches('/');
         let endpoint = if url.starts_with("ws://") || url.starts_with("wss://") {

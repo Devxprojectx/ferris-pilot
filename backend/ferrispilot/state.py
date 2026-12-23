@@ -11,6 +11,7 @@ PAIRING_TTL = timedelta(minutes=5)
 class Session:
     session_id: str
     paired: bool = False
+    session_token: str | None = None
     target_id: str | None = None
     memory: list[dict] = field(default_factory=list)
     last_seen: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -27,14 +28,20 @@ class SessionStore:
         current.last_seen = datetime.now(timezone.utc)
         return current
 
-    def create_pairing_code(self, session_id: str = "portal") -> str:
+    def _new_code(self, length: int, session_id: str) -> str:
         alphabet = string.ascii_uppercase + string.digits
         while True:
-            code = "".join(secrets.choice(alphabet) for _ in range(8))
+            code = "".join(secrets.choice(alphabet) for _ in range(length))
             if code not in self.pairing_codes:
-                break
-        self.pairing_codes[code] = (session_id, datetime.now(timezone.utc) + PAIRING_TTL)
-        return code
+                self.pairing_codes[code] = (session_id, datetime.now(timezone.utc) + PAIRING_TTL)
+                return code
+
+    def create_pairing_code(self, session_id: str = "portal") -> str:
+        return self._new_code(8, session_id)
+
+    def create_api_pairing_code(self) -> str:
+        self.pairing_codes.clear()
+        return self._new_code(6, "portal")
 
     def regenerate_pairing_code(self) -> str:
         self.pairing_codes.clear()
@@ -64,11 +71,40 @@ class SessionStore:
         self.pairing_codes.pop(code.upper(), None)
         return True
 
+    def pair_api(self, code: str) -> str | None:
+        entry = self.pairing_codes.get(code)
+        if not entry or entry[1] <= datetime.now(timezone.utc):
+            self.pairing_codes.pop(code, None)
+            return None
+        session_id = f"client-{secrets.token_hex(8)}"
+        token = secrets.token_urlsafe(32)
+        if self.active_session_id:
+            self.session(self.active_session_id).paired = False
+        session = self.session(session_id)
+        session.paired = True
+        session.session_token = token
+        self.active_session_id = session_id
+        self.pairing_codes.clear()
+        return token
+
+    def session_for_token(self, token: str) -> Session | None:
+        for session in self.sessions.values():
+            if secrets.compare_digest(session.session_token or "", token):
+                session.last_seen = datetime.now(timezone.utc)
+                return session
+        return None
+
+    def api_status(self) -> dict:
+        code, expires_in = self.current_pairing()
+        active = self.sessions.get(self.active_session_id or "") if self.active_session_id else None
+        return {"connected": bool(active and active.paired), "session": {"session_id": active.session_id, "last_seen": active.last_seen.isoformat()} if active and active.paired else None, "active_code": code, "expires_in": expires_in, "chat_history": {"messages": len(active.memory) if active else 0}}
+
     def revoke_active(self) -> bool:
         if not self.active_session_id:
             return False
         session = self.session(self.active_session_id)
         session.paired = False
+        session.session_token = None
         if session.target_id:
             self.locks.pop(session.target_id, None)
             session.target_id = None
@@ -79,13 +115,7 @@ class SessionStore:
     def status(self) -> dict:
         code, expires_in = self.current_pairing()
         active = self.sessions.get(self.active_session_id or "") if self.active_session_id else None
-        return {
-            "paired": bool(active and active.paired),
-            "session_id": active.session_id if active and active.paired else None,
-            "last_seen": active.last_seen.isoformat() if active and active.paired else None,
-            "code": code,
-            "expires_in": expires_in,
-        }
+        return {"paired": bool(active and active.paired), "session_id": active.session_id if active and active.paired else None, "last_seen": active.last_seen.isoformat() if active and active.paired else None, "code": code, "expires_in": expires_in}
 
     def acquire_target(self, session_id: str, target_id: str) -> bool:
         current = self.locks.get(target_id)
